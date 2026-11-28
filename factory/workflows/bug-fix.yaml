@@ -1,0 +1,51 @@
+name: bug-fix
+type: bug
+sink: pull_request
+policy:
+  write: true
+  deny_paths: [".github/**"]
+defaults:
+  retries: 2
+  timeout_minutes: 30
+  checkpoint_every_minutes: 10
+  max_restarts: 3
+stages:
+  - id: reproduce
+    tasks: [{id: repro, skill: reproduce, out: repro.json}]
+    gate: [{cmd: [scripts/repro-fails.sh]}]
+  - id: root-cause
+    needs: [reproduce]
+    tasks: [{id: cause, skill: root-cause, out: cause.json}]
+    gate: [{schema: stage-report}, {check: evidence-cites-code}]
+  - id: propose
+    needs: [root-cause]
+    tasks: [{id: plan, skill: propose, out: plan.json}]
+    approval: human
+    on_reject: {goto: root-cause}
+  - id: fix
+    needs: [propose]
+    tasks:
+      - {id: backend, skill: fix, scope: ["services/api/**"],
+         helpers: {mode: auto, max: 2, split_hints: [api-code, tests]}, out: backend.json}
+      - {id: frontend, skill: fix, scope: ["web/**"], needs: [backend], out: frontend.json}
+    join: all
+    gate: [{cmd: [make, build]}, {check: scope-diff}, {check: helpers-ledger}]
+    on_fail: {goto: root-cause, max: 2}
+    on_conflict: {goto: fix, max: 1}
+  - id: verify
+    needs: [fix]
+    tasks:
+      - {id: be-tests, cmd: [make, test-api], out: be.junit.xml}
+      - {id: fe-tests, cmd: [npm, --prefix, web, test], out: fe.junit.xml}
+      - {id: e2e, cmd: [make, e2e], needs: [be-tests, fe-tests], out: e2e.junit.xml}
+    join: all
+    gate: [{cmd: [scripts/repro-now-passes.sh]}, {schema: test-report}]
+    on_fail: {goto: fix, max: 3}
+  - id: review
+    needs: [verify]
+    tasks:
+      - {id: standards, skill: review-standards, out: standards.json}
+      - {id: spec, skill: review-spec, out: spec.json}
+    join: all
+    gate: [{check: no-blocking-findings}]
+    on_fail: {goto: fix, max: 1}

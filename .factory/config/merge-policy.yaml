@@ -1,0 +1,16 @@
+default: human
+auto:
+  workflows: []
+  type_source: [explicit, label, front_matter]
+  require:
+    gates: all_passed
+    ci: green
+    max_files: 10
+    max_lines: 300
+never_auto_if:
+  paths: ["**/migrations/**", "auth/**", "infra/**", ".github/**", "factory/**", ".factory/config/**"]
+  dependency_manifests_changed: true
+  architecture_decision: true
+  review_findings_at_or_above: medium
+  notes_used: true
+  rework_loops_used_at_least: 2
