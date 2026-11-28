@@ -4,7 +4,7 @@
 
 `test-adapters` runs a project's tests with pytest and returns one normalised result. Callers read one result schema and one set of exit codes. They do not parse framework output.
 
-The walking skeleton runs pytest only. jest is detected but cannot run yet (Phase 6).
+The walkng skleton runs pytest only. jest is detected but cannot run yet (Phase 6).
 
 ## 2. Where to find the code
 
