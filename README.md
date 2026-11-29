@@ -6,6 +6,8 @@
 
 The walking skeleton runs pytest only. jest is detected but cannot run yet (Phase 6).
 
+Run `scripts/check` to run the import boundaries, lint, type check, tests and build.
+
 ## 2. Where to find the code
 
 | Item                                                  | File                                           | Line |
