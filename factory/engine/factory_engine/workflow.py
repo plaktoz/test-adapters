@@ -367,7 +367,21 @@ def _parse_task(t: dict, defaults: Defaults) -> TaskSpec:
         model=t.get("model"),
         when=t.get("when"),
         max_interruptions=t.get("max_interruptions", DEFAULT_MAX_INTERRUPTIONS),
+        network_domains=_task_network(t)[0], network_mach=_task_network(t)[1],
     )
+
+
+def _task_network(t: dict) -> tuple[list[str], list[str]]:
+    """A cmd task's own allowance (module 9, module 17A `network`). It takes the same checks as a profile step, so
+    it reuses the profile loader's `_network`: the task is one step, and the step name is only a label here."""
+    from .toolchains import _network
+    if t.get("network") is None:
+        return [], []
+    if t.get("skill") is not None:
+        raise FactoryError("config.invalid", f"task {t['id']}: network is for a cmd task, not a skill task",
+                           hint="a skill task runs under Claude's sandbox, which has no network key (module 9)")
+    step = _network({"network": {"test": t["network"]}}, f"task {t['id']}")["test"]
+    return list(step.allow), list(step.mach)
 
 
 def _parse_gate(g: dict) -> GateSpec:

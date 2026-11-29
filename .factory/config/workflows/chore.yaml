@@ -1,0 +1,25 @@
+name: chore
+type: chore
+sink: pull_request
+policy:
+  write: true
+  deny_paths: [".github/**"]
+defaults:
+  retries: 2
+  timeout_minutes: 30
+  checkpoint_every_minutes: 10
+  max_restarts: 3
+stages:
+  - id: implement
+    tasks:
+      - {id: change, skill: implement, scope: ["**"], helpers: {mode: off}, out: change.json}
+    gate: [{check: scope-diff}, {check: lint-clean}]
+    on_fail: {goto: implement, max: 2}
+  - id: verify
+    needs: [implement]
+    tasks:
+      # Minimal srt grants for scripts/check (measured 2026-11-29, run fix-a-typo-in-the-readme-howk9):
+      # uvx fetches tools from PyPI (two hosts); pip's TLS check reads the macOS trust store through trustd.
+      - {id: check, cmd: [scripts/check], out: check.log,
+         network: {allow: [pypi.org, files.pythonhosted.org], mach: [com.apple.trustd.agent]}}
+    on_fail: {goto: implement, max: 2}
