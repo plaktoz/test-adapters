@@ -9,6 +9,16 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 
+# Under the factory, a cmd task must leave its out file in its task folder (FACTORY_TASK_DIR), or the engine
+# marks the task failed even when this exits 0. Keep the output on stdout as well, for a developer.
+if [ -n "${FACTORY_TASK_DIR:-}" ] && [ -z "${CHECK_LOGGING:-}" ]; then
+    # Run once more with the output in check.log, then show it. The exit code is the run's own, not cat's.
+    status=0
+    CHECK_LOGGING=1 sh "$0" "$@" > "$FACTORY_TASK_DIR/check.log" 2>&1 || status=$?
+    cat "$FACTORY_TASK_DIR/check.log"
+    exit "$status"
+fi
+
 if ! command -v uvx >/dev/null 2>&1; then
     echo "scripts/check: uvx not found. Install uv: https://docs.astral.sh/uv/" >&2
     exit 127
