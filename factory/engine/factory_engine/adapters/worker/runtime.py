@@ -47,6 +47,10 @@ def cache_env(task_dir: Path) -> dict[str, str]:
         "GOMODCACHE": str(cache / "go-mod"),
         "GOCACHE": str(cache / "go-build"),
         "PIP_CACHE_DIR": str(cache / "pip"),
+        "UV_CACHE_DIR": str(cache / "uv"),
+        "UV_TOOL_DIR": str(cache / "uv-tools"),
+        "UV_PYTHON_INSTALL_DIR": str(cache / "uv-python"),
+        "UV_TOOL_BIN_DIR": str(cache / "uv-bin"),
     }
 
 
