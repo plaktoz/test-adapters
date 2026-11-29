@@ -25,7 +25,9 @@ def with_retries(first: TestResult, rerun: Rerun, retries: int, mode: RetryMode)
     """
     if retries <= 0 or first.status is not Status.FAILED or not first.failures:
         return first
-    if first.passed is None or first.failed is None or first.errors is None:  # narrows for mypy; a FAILED result has counts
+    if (
+        first.passed is None or first.failed is None or first.errors is None
+    ):  # narrows for mypy; a FAILED result has counts
         return first
 
     order = [f.name for f in first.failures]  # first-run failure order, for stable output
@@ -40,7 +42,9 @@ def with_retries(first: TestResult, rerun: Rerun, retries: int, mode: RetryMode)
         result = rerun(_selection(list(pending.values()), mode))
         duration_ms += result.duration_ms
         if result.status not in (Status.PASSED, Status.FAILED):
-            warnings.append(f"retry {attempt - 1} did not finish ({result.status.value}); the earlier result is reported")
+            warnings.append(
+                f"retry {attempt - 1} did not finish ({result.status.value}); the earlier result is reported"
+            )
             break
 
         if result.errors:
@@ -48,7 +52,9 @@ def with_retries(first: TestResult, rerun: Rerun, retries: int, mode: RetryMode)
             # retry cannot show which pending test passed. No pending test is judged passed on it.
             if not errors_warned:
                 errors_warned = True
-                warnings.append(f"a {mode.value} retry reported errors outside test bodies; no test was judged passed on it")
+                warnings.append(
+                    f"a {mode.value} retry reported errors outside test bodies; no test was judged passed on it"
+                )
             continue
 
         failing = {f.name: f for f in result.failures}
@@ -65,7 +71,9 @@ def with_retries(first: TestResult, rerun: Rerun, retries: int, mode: RetryMode)
         if not pending:
             break
 
-    flaky = tuple(FlakyTest(name=name, attempts=passed_on[name], retry_mode=mode) for name in order if name in passed_on)
+    flaky = tuple(
+        FlakyTest(name=name, attempts=passed_on[name], retry_mode=mode) for name in order if name in passed_on
+    )
     failures = tuple(pending[name] for name in order if name in pending)
     failed = first.failed - len(flaky)
     passed = first.passed + len(flaky)

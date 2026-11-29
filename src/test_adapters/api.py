@@ -132,7 +132,9 @@ def run_all(request: TestRequest) -> CombinedResult:
         try:
             results.append(run(replace(request, framework=framework.name)))
         except UsageError as exc:
-            results.append(_error_result(framework.name, ErrorCode.TOOL_MISSING, str(exc), "run it alone with --framework"))
+            results.append(
+                _error_result(framework.name, ErrorCode.TOOL_MISSING, str(exc), "run it alone with --framework")
+            )
     return combine(tuple(results))
 
 

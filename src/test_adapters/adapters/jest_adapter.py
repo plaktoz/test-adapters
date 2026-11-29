@@ -307,9 +307,7 @@ def _selection(root: Path, select: Sequence[str]) -> tuple[list[str], list[tuple
     if files and names:
         raise _unsupported(", ".join(select), "file paths and test names cannot be mixed")
     if len({file for file, _ in names}) > 1:
-        raise _unsupported(
-            ", ".join(select), "jest can select names in one file per run; run each file on its own"
-        )
+        raise _unsupported(", ".join(select), "jest can select names in one file per run; run each file on its own")
     return files, names
 
 
