@@ -207,4 +207,4 @@ Skeleton tests:
 
 ## Status
 
-Implemented, not tested on Windows. The code runs on macOS and Linux in CI.
+Implmnted, not tested on Windows. The code runs on macOS and Linux in CI.
