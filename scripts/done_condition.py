@@ -44,16 +44,31 @@ def _readme_windows_wording() -> Item:
 
 def items() -> list[Item]:
     return [
-        Item(1, "Spec tests in CI on Linux and macOS", "open",
-             "criteria 1-18, 24, 25 are not all covered; CI has the skeleton and invariant tests only"),
-        Item(2, "Agreement with framework counts on the pinned corpus", "open",
-             "corpus not cloned in CI (stop condition, vision.md); no agreement report yet"),
-        Item(3, "Mutation and platform matrix (criteria 20, 21)", "open",
-             "no matrix; pytest 8/9 and jest 29/30 not run; jest not implemented"),
-        Item(4, "Adoption: fresh session runs test-adapters on first try (criterion 23)", "open",
-             "adoption session needs fresh user approval (stop condition)"),
-        Item(5, "A/B pilot recorded (criterion 22)", "open",
-             "A/B spend needs fresh user approval; no sessions run"),
+        Item(
+            1,
+            "Spec tests in CI on Linux and macOS",
+            "open",
+            "criteria 1-18, 24, 25 are not all covered; CI has the skeleton and invariant tests only",
+        ),
+        Item(
+            2,
+            "Agreement with framework counts on the pinned corpus",
+            "open",
+            "corpus not cloned in CI (stop condition, vision.md); no agreement report yet",
+        ),
+        Item(
+            3,
+            "Mutation and platform matrix (criteria 20, 21)",
+            "open",
+            "no matrix; pytest 8/9 and jest 29/30 not run; jest not implemented",
+        ),
+        Item(
+            4,
+            "Adoption: fresh session runs test-adapters on first try (criterion 23)",
+            "open",
+            "adoption session needs fresh user approval (stop condition)",
+        ),
+        Item(5, "A/B pilot recorded (criterion 22)", "open", "A/B spend needs fresh user approval; no sessions run"),
         _readme_windows_wording(),
     ]
 

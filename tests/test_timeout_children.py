@@ -19,7 +19,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "pytest_hang"
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX process group only; Windows is covered by test_windows_kill.py")
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="POSIX process group only; Windows is covered by test_windows_kill.py"
+)
 
 
 def _alive(pid: int) -> bool:

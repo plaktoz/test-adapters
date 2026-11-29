@@ -49,10 +49,12 @@ _PROGRESS_OUTCOMES = {
     "XFAIL": "skipped",  # an expected failure is skipped (4.2)
 }
 _OUTCOME_RANK = ("error", "failed", "skipped", "passed")  # worst first: a test counts once, at its worst
-_MISSING_PYTEST_COV ="pytest-cov is not installed in the interpreter that runs the tests, so coverage was not measured"
+_MISSING_PYTEST_COV = "pytest-cov is not installed in the interpreter that runs the tests, so coverage was not measured"
 # Work-directory state for a parallelism request. "installed" or "missing" (6.3, criterion 25).
 _XDIST_STATE = "xdist-state.txt"
-_MISSING_XDIST = "pytest-xdist is not installed in the interpreter that runs the tests, so parallelism=N was not honoured"
+_MISSING_XDIST = (
+    "pytest-xdist is not installed in the interpreter that runs the tests, so parallelism=N was not honoured"
+)
 # Every work-directory file that parse must skip when it looks for the JUnit report.
 _WORK_FILES = (*_COVERAGE_FILES, _XDIST_STATE)
 

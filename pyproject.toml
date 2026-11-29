@@ -82,7 +82,7 @@ layers = [
 line-length = 120
 target-version = "py311"
 src = ["src"]
-extend-exclude = ["tests/fixtures"]
+extend-exclude = ["factory", "tests/fixtures"]
 
 [tool.ruff.lint]
 # Narrow on purpose: real defects and the recurring mistakes below. Style rules are not enforced.

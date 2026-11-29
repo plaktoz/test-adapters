@@ -444,9 +444,7 @@ def test_fullname_clash_is_checked_ignoring_case(tmp_path: Path) -> None:
 
 def test_selected_name_that_matches_nothing_is_an_error_even_on_exit_zero(tmp_path: Path) -> None:
     root = _root(tmp_path)
-    report = _report(
-        _suite(root / "tests" / "a.test.js", [_assertion("other", ancestors=("Cart",), status="pending")])
-    )
+    report = _report(_suite(root / "tests" / "a.test.js", [_assertion("other", ancestors=("Cart",), status="pending")]))
     result = _run(
         tmp_path,
         root,
@@ -806,10 +804,7 @@ def test_live_timeout_with_no_report_has_null_counts(tmp_path: Path) -> None:
         tmp_path,
         files={
             "tests/slow.test.js": (
-                "test('spins', () => {\n"
-                "  const end = Date.now() + 60000;\n"
-                "  while (Date.now() < end) {}\n"
-                "});\n"
+                "test('spins', () => {\n  const end = Date.now() + 60000;\n  while (Date.now() < end) {}\n});\n"
             )
         },
     )
