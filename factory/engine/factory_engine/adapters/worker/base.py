@@ -57,6 +57,7 @@ class TaskContext:
     plugin_dir: Path | None = None                # the plugin folder a script or python task runs from
     question: str | None = None                   # a task built from a question list (task_template): the question it answers
     network_domains: list[str] = field(default_factory=list)  # hosts this task may reach under srt (module 17A network)
+    network_local_binding: bool = False  # this task may use local ports under srt (issue 255)
     network_mach: list[str] = field(default_factory=list)     # Mach services this task may look up under srt (module 17A network)
 
 

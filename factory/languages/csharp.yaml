@@ -63,7 +63,28 @@ variants:
     # no grant the index loads but the restore fails `NU1301` (SSL, the macOS trust store). Both are needed. The step
     # also needs srt's allowLocalBinding, because vstest binds a TcpListener (`SocketException: Permission denied`), which
     # no profile key can name: not srt-verified until the owner decides (module 17A, C# row).
+    # The build step restores the same packages, so it has the same allowance and the same two cache folders
+    # (2026-11-29, dotnet 11.0.100, a temp project with Newtonsoft.Json): without the folders `dotnet build` fails
+    # `Access to ~/.nuget/packages/... is denied`; with them but no host or no grant, the restore fails. All three are
+    # needed. The build runs no test host, so it needs no allowLocalBinding.
     network:
-      test: {allow: [api.nuget.org], mach: [com.apple.trustd.agent]}
-    build:        [dotnet, build]
+      test: {allow: [api.nuget.org], mach: [com.apple.trustd.agent], local_binding: true}
+      build: {allow: [api.nuget.org], mach: [com.apple.trustd.agent]}
+    build:
+      - python3
+      - -c
+      - |
+        import os, subprocess, sys
+        d = os.environ.get("FACTORY_TASK_DIR")
+        if not d:
+            sys.stderr.write("FACTORY_TASK_DIR is not set\n")
+            sys.exit(2)
+        env = dict(os.environ)
+        env.setdefault("NUGET_PACKAGES", os.path.join(d, "cache", "nuget"))
+        env.setdefault("NUGET_HTTP_CACHE_PATH", os.path.join(d, "cache", "nuget-http"))
+        try:
+            sys.exit(subprocess.call(["dotnet", "build"], env=env))
+        except FileNotFoundError:
+            sys.stderr.write("dotnet: command not found\n")
+            sys.exit(127)
     tools: [dotnet]

@@ -104,6 +104,7 @@ class StepNetwork:
 
     allow: list[str] = field(default_factory=list)
     mach: list[str] = field(default_factory=list)
+    local_binding: bool = False
 
 
 def _network(v: dict, where: str) -> dict[str, StepNetwork]:
@@ -120,11 +121,15 @@ def _network(v: dict, where: str) -> dict[str, StepNetwork]:
         if isinstance(spec, list):
             out[step] = StepNetwork(allow=plain_hosts(spec, at))
             continue
-        if not isinstance(spec, dict) or not set(spec) <= {"allow", "mach"}:
+        if not isinstance(spec, dict) or not set(spec) <= {"allow", "mach", "local_binding"}:
             raise FactoryError("config.invalid", f"{at}: a step takes a host list, or a mapping with allow and mach only",
                                hint="write network: {test: {allow: [host], mach: [com.apple.trustd.agent]}}")
+        lb = spec.get("local_binding", False)
+        if not isinstance(lb, bool):
+            raise FactoryError("config.invalid", f"{at}.local_binding must be true or false",
+                               hint="write network: {test: {allow: [host], local_binding: true}}")
         out[step] = StepNetwork(allow=plain_hosts(spec.get("allow", []), f"{at}.allow"),
-                                mach=sandbox_plain_mach(spec.get("mach", []), f"{at}.mach"))
+                                mach=sandbox_plain_mach(spec.get("mach", []), f"{at}.mach"), local_binding=lb)
     return out
 
 
@@ -289,7 +294,8 @@ def language_tasks(worktree: Path, cfg: Config, step: str, changed: list[str]) -
                               deny=[], needs=[], helpers=HelperPolicy("off", 0, [], None), out=out,
                               timeout_minutes=30, retries=0, model=None, when=None,
                               network_domains=list(tc.network.get(step, StepNetwork()).allow),
-                              network_mach=list(tc.network.get(step, StepNetwork()).mach)))
+                              network_mach=list(tc.network.get(step, StepNetwork()).mach),
+                              network_local_binding=tc.network.get(step, StepNetwork()).local_binding))
     return tasks
 
 

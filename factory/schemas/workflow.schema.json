@@ -161,7 +161,8 @@
           "additionalProperties": false,
           "properties": {
             "allow": {"type": "array", "items": {"type": "string"}},
-            "mach": {"type": "array", "items": {"type": "string"}}
+            "mach": {"type": "array", "items": {"type": "string"}},
+            "local_binding": {"type": "boolean"}
           }
         }
       },
