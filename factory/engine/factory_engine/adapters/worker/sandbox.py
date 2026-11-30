@@ -90,7 +90,7 @@ def _is_ip(text: str) -> bool:
 
 
 def srt_settings(worktree: Path, task_dir: Path, factory: Path | None = None, domains: list[str] | None = None,
-                 mach: list[str] | None = None) -> dict:
+                 mach: list[str] | None = None, local_binding: bool = False) -> dict:
     """The settings `srt` reads. It needs `denyWrite` and `deniedDomains` present, or it refuses to run (2026-11-14).
     `domains` is the one task's allowance (module 9); it is empty unless the task's profile step names hosts. `mach` is
     the one task's Mach lookups (Go's TLS trust); the key is written only when the step names one, so every other
@@ -98,6 +98,9 @@ def srt_settings(worktree: Path, task_dir: Path, factory: Path | None = None, do
     net: dict = {"allowedDomains": plain_hosts(list(domains or []), "network"), "deniedDomains": []}
     if mach:
         net["allowMachLookup"] = plain_mach(list(mach), "network")
+    if local_binding:
+        # macOS: any local port, in and out (srt sandbox-config). Written only for the step that names it (issue 255).
+        net["allowLocalBinding"] = True
     return {"filesystem": filesystem(worktree, task_dir, factory), "network": net}
 
 

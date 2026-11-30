@@ -12,6 +12,7 @@ variants:
     # nothing else: this step's `network` key is the only allowance a Java command gets (module 9, module 17A).
     network:
       test: [repo.maven.apache.org]
+      build: [repo.maven.apache.org]
     # A JUnit report, because the engine's test-report gate reads JUnit only (module 5). Surefire's `reportsDirectory`
     # has no -D property (checked on surefire 3.2.5), so mvn writes TEST-*.xml under target/surefire-reports and python3
     # merges each report this run wrote (newer than the run's start, so a stale report is never counted) into one
@@ -74,7 +75,48 @@ variants:
                 merged.append(s)
             ET.ElementTree(merged).write(os.path.join(d, "test.junit.xml"), encoding="utf-8", xml_declaration=True)
         sys.exit(rc)
-    build:        [mvn, -q, -DskipTests, package]
+    # The build step resolves plugins and dependencies from Central like the test step, so it has the same host and the
+    # same proxy settings file (2026-11-29, Maven 3.10.0, a temp project with commons-lang3). The file carries srt's proxy
+    # username and password: a file with no credentials fails `Could not transfer artifact`. Outside srt there is no
+    # proxy and no file.
+    build:
+      - python3
+      - -c
+      - |
+        import os, subprocess, sys, urllib.parse
+        d = os.environ.get("FACTORY_TASK_DIR")
+        if not d:
+            sys.stderr.write("FACTORY_TASK_DIR is not set\n")
+            sys.exit(2)
+        cmd = ['mvn', '-q', '-DskipTests', 'package']
+        path = os.path.join(d, 'maven-proxy-settings.xml')
+        proxy = os.environ.get('HTTPS_PROXY')
+        if proxy:
+            try:
+                u = urllib.parse.urlsplit(proxy)
+                host, port = u.hostname, u.port
+            except ValueError:
+                host, port = None, None
+            if not host or port is None:
+                sys.stderr.write("HTTPS_PROXY must be a URL with a host and a port\n")
+                sys.exit(2)
+            user, pw = urllib.parse.unquote(u.username or ''), urllib.parse.unquote(u.password or '')
+            with open(path, 'w') as f:
+                f.write('<settings><proxies><proxy><id>srt</id><active>true</active><protocol>https</protocol>'
+                        '<host>%s</host><port>%s</port><username>%s</username><password>%s</password>'
+                        '<nonProxyHosts>localhost|127.0.0.1</nonProxyHosts></proxy></proxies></settings>'
+                        % (u.hostname, u.port, user, pw))
+            cmd = ['mvn', '-q', '-s', path, '-DskipTests', 'package']
+        try:
+            rc = subprocess.call(cmd)
+        except FileNotFoundError:
+            sys.stderr.write("mvn: command not found\n")
+            sys.exit(127)
+        finally:
+            # The file holds srt's proxy password, so it is removed when mvn ends, on success or failure.
+            if os.path.exists(path):
+                os.remove(path)
+        sys.exit(rc)
     tools: [mvn]
   gradle:
     when: {any_file: [build.gradle, build.gradle.kts]}
@@ -129,7 +171,21 @@ variants:
     # them the step still fails under srt at Gradle's lock service (`SocketException: Operation not permitted`), which
     # needs srt's allowLocalBinding, a sandbox-wide grant no profile key can name. The step is not srt-verified until
     # the owner decides that (module 17A, Gradle row).
+    # Measured 2026-11-29 (srt 0.0.83, Gradle 9.9.2): with these hosts and local_binding the step passes (BUILD SUCCESSFUL);
+    # with the hosts alone it fails at Gradle's file-lock service, `SocketException: Operation not permitted`. local_binding
+    # lets this one task use any local port (srt has no narrower form on macOS); owner decision, issue 255.
+    # The format, lint and build steps need the same hosts and the same grant, plus plugins.gradle.org, which serves the
+    # spotless and checkstyle plugins (2026-11-29, JDK 21, Spotless 6.25.0, checkstyle 10.18.2): without it Gradle cannot
+    # resolve `com.diffplug.spotless`; without local_binding each fails `SocketException: Operation not permitted`.
     network:
-      test: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org]
+      test:
+        allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org]
+        local_binding: true
+      format: &gradle_build_net
+        allow: [services.gradle.org, github.com, release-assets.githubusercontent.com, repo.maven.apache.org, plugins.gradle.org]
+        local_binding: true
+      format_check: *gradle_build_net
+      lint: *gradle_build_net
+      build: *gradle_build_net
     build:        [gradlew, assemble]
     tools: [gradlew]

@@ -321,6 +321,8 @@ class TaskSpec:
     network_domains: list[str] = field(default_factory=list)
     # Mach services this one task may look up under srt, from the same key (Go's TLS trust). Empty unless a profile names one.
     network_mach: list[str] = field(default_factory=list)
+    # Whether this one task may use local ports under srt (issue 255); false unless its profile step names it.
+    network_local_binding: bool = False
 
 
 @dataclass

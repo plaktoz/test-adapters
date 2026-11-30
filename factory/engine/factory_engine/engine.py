@@ -90,7 +90,7 @@ def _spec_to_doc(spec: TaskSpec) -> dict:
                         "timeout_minutes": spec.helpers.timeout_minutes},
             "out": spec.out, "timeout_minutes": spec.timeout_minutes, "retries": spec.retries,
             "max_interruptions": spec.max_interruptions, "network_domains": list(spec.network_domains),
-            "network_mach": list(spec.network_mach)}
+            "network_mach": list(spec.network_mach), "network_local_binding": spec.network_local_binding}
 
 
 def _spec_from_doc(doc: dict) -> TaskSpec:
@@ -100,7 +100,8 @@ def _spec_from_doc(doc: dict) -> TaskSpec:
                     out=doc["out"], timeout_minutes=doc["timeout_minutes"], retries=doc["retries"], model=None,
                     when=None, max_interruptions=doc["max_interruptions"],
                     network_domains=list(doc.get("network_domains") or []),
-                    network_mach=list(doc.get("network_mach") or []))
+                    network_mach=list(doc.get("network_mach") or []),
+                    network_local_binding=bool(doc.get("network_local_binding", False)))
 
 
 class Engine:
@@ -803,6 +804,10 @@ class Engine:
             else:
                 worktree = ts.worktree
             ts.task_base = bases[0]
+            if spec.skill:
+                # The worker runs in the task worktree, not the run worktree, and the factory-* links are git-excluded,
+                # so a link made only in the run worktree never reaches it (a live run, 2026-11-29: SKILL.md missing).
+                shims.generate_shims(worktree, ["claude"], [skills.resolve_skill(spec.skill, self.repo, self.cfg)])
         ts.worktree = worktree
         harness = self._harness_of(spec)
         attempt = usage_mod.start_attempt(run_dir, run, spec.id, stage=stage.id, harness=harness, model_requested=spec.model)
@@ -863,11 +868,12 @@ class Engine:
             run_id=run.run_id, task_id=spec.id, stage=stage.id, attempt=attempt, skill=skill, request=run.request,
             worktree=worktree, task_dir=task_dir, scope=list(spec.scope), deny=list(spec.deny), helpers=spec.helpers,
             feedback=sorted((run_dir / "tasks" / spec.id / "feedback").glob("*.json")),
-            notes=notes.delivered_notes(run_dir, spec.id), progress=None, output_schema=None, model=spec.model,
+            notes=notes.delivered_notes(run_dir, spec.id), progress=None,
+            output_schema=next((g.schema for g in stage.gate if g.kind == "schema" and spec.skill), None), model=spec.model,
             mcp=[], practices=self._practices(run, stage, spec), artifact_name=spec.out or "artifact.json", bash=[],
             cmd=list(spec.cmd) if spec.cmd else None, run=spec.run, plugin_dir=None,
             question=self._question_of(run_dir, stage, spec), network_domains=list(spec.network_domains),
-            network_mach=list(spec.network_mach))
+            network_mach=list(spec.network_mach), network_local_binding=spec.network_local_binding)
 
     def _practices(self, run: Run, stage: Stage, spec: TaskSpec) -> list[skills.SkillRef]:
         """Module 10: a skill task gets the practice pack of each language the run has changed so far. The languages are
@@ -1104,12 +1110,15 @@ class Engine:
             report = self._test_report_for_stage(run_dir, [s.id for s in specs])
             if json.loads(report.read_text()).get("total", 0) == 0:
                 return self._no_test_results(run, run_dir, lock, wf, stage, specs, result)
-        failed = self._run_stage_gates(run, run_dir, wf, stage, specs, result, report=report)
-        if failed is not None:
+        gated = self._run_stage_gates(run, run_dir, wf, stage, specs, result, report=report)
+        if gated is not None:
+            task_id, failed = gated
             # A failed gate undoes the join: the run branch goes back to where it was, so the rework starts clean.
             # Unspecified in modules 6 to 8; recorded as a decision in the module 6 file.
             gitops.git(run.worktree, "reset", "--hard", pre_join, check=False)
             routing = rework.route(run, wf, stage, rework.classify(failed))
+            if routing.action == "retry_task":
+                return self._retry_after_gate(run, run_dir, lock, wf, stage, task_id, failed, result)
             return self._route_back(run, run_dir, lock, wf, stage, routing, result, lambda: rework.feedback_doc(
                 from_stage=stage.id, to_stage=routing.goto, result=failed, loop=routing.loop, max_loops=routing.max))
         self._set_stage(run, stage.id, "done").ended = self.clock.now().isoformat()
@@ -1138,10 +1147,12 @@ class Engine:
         return gates.write_test_report(junit, run_dir / "test-report.json")
 
     def _run_stage_gates(self, run: Run, run_dir: Path, wf: Workflow, stage: Stage, specs: list[TaskSpec],
-                         result: TickResult, *, report: Path | None = None) -> GateResult | None:
+                         result: TickResult, *, report: Path | None = None) -> tuple[str, GateResult] | None:
         """The stage's gates run once for each task, each with that task's own scope, deny paths, base and artifact
-        (the checks read them). Returns the first failure, or None when every gate passed for every task."""
+        (the checks read them). Returns the first failure with the task it gated, or None when every gate passed."""
         for spec in specs:
+            if self._was_skipped(run_dir, spec.id):
+                continue  # a skipped task wrote no artifact on purpose, so no gate applies to it
             ts = state.read_task(run_dir, spec.id)
             artifact = run_dir / "tasks" / spec.id / "work" / (spec.out or "artifact.json")
             denied = [*spec.deny, *wf.policy.deny_paths, *notes.delivered_deny(run_dir, spec.id)]
@@ -1155,8 +1166,30 @@ class Engine:
             result.gates.extend(results)
             failed = next((g for g in results if not g.passed), None)
             if failed is not None:
-                return failed
+                return spec.id, failed
         return None
+
+    def _retry_after_gate(self, run: Run, run_dir: Path, lock: Lock, wf: Workflow, stage: Stage, task_id: str,
+                          failed: GateResult, result: TickResult) -> TickResult:
+        """Module 8, worker-error row: an artifact that fails its schema (or is missing) is retried as a new attempt of
+        the same task, up to `retries`, with the gate's message as a feedback record. Out of retries, the task fails and
+        `_after_tasks` blocks the run. The bad artifact goes, so the next attempt cannot pass on a stale file."""
+        spec = next(s for s in self._specs(stage, run_dir, run) if s.id == task_id)
+        ts = state.read_task(run_dir, task_id)
+        doc = rework.feedback_doc(from_stage=stage.id, to_stage=stage.id, result=failed, loop=ts.attempt,
+                                  max_loops=spec.retries + 1)
+        self._write_feedback(run_dir, doc, [task_id], spec.retries + 1)
+        self._reset_to_checkpoint(run_dir, ts, task_id)
+        (run_dir / "tasks" / task_id / "work" / (spec.out or "artifact.json")).unlink(missing_ok=True)
+        ts.status = "pending" if rework.may_retry(ts.attempt, spec.retries) else "failed"
+        state.write_task(run_dir, ts, lock=lock)
+        if ts.status == "failed":
+            routing = rework.route(run, wf, stage, "human")
+            routing.reason = run.attention.summary = (
+                f"{task_id} failed its {failed.gate} gate on every attempt ({ts.attempt}): {failed.output_tail[:200]}")
+            return self._apply(run, run_dir, lock, wf, stage, routing, result)
+        state.write_run(run_dir, run, lock=lock)
+        return result
 
     def _tasks_of(self, wf: Workflow, stage_id: str, run_dir: Path, run: Run) -> list[str]:
         stage = next(s for s in wf.stages if s.id == stage_id)

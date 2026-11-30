@@ -7,6 +7,8 @@ packs appear as paths with a one-line description, never their full text.
 
 from __future__ import annotations
 
+import json
+
 from .adapters.worker.base import TaskContext
 from .atomic import read_jsonl
 from .gitops import changed_files
@@ -53,6 +55,40 @@ def _section(title: str, body: str) -> str:
     return f"## {title}\n{body.rstrip()}\n"
 
 
+# A filled artifact for the schemas a skill writes, so the worker sees the exact keys the gate reads. The keys are the
+# schema's own; a test checks that each example validates, so the two cannot drift.
+SCHEMA_EXAMPLES: dict[str, dict] = {
+    "stage-report": {
+        "schema_version": 1, "stage": "root-cause",
+        "summary": "report_total skips the last row, so the total is short by that row's amount.",
+        "claims": [{"claim": "the sum runs over rows[:-1], which leaves out the last row",
+                    "file": "services/api/report.py", "line": 9}],
+        "files_changed": [],
+    },
+}
+
+
+def output_shape(schema: str) -> str:
+    """The artifact's keys in plain words: the required ones, every key with its type, and an example when one ships.
+    The worker has no copy of factory/schemas/, so naming the schema alone tells it nothing (a live run, 2026-11-29)."""
+    from .validate import _schema
+    doc = _schema(schema)
+    props: dict = doc.get("properties", {})
+    required = list(doc.get("required", []))
+    lines = [f"Its schema is {schema}. It must be one JSON object. Required keys: {', '.join(required) or 'none'}."]
+    for key, p in props.items():
+        kind = "const " + json.dumps(p["const"]) if "const" in p else p.get("type", "any")
+        if kind == "array" and isinstance(p.get("items"), dict) and p["items"].get("properties"):
+            inner = p["items"]
+            kind = "array of objects with keys " + ", ".join(inner["properties"]) + \
+                   (f" (required: {', '.join(inner.get('required', []))})" if inner.get("required") else "")
+        lines.append(f"- {key}{' (required)' if key in required else ''}: {kind}")
+    if schema in SCHEMA_EXAMPLES:
+        lines.append("Example (use your own values; a claim's file and line must exist in the worktree):\n"
+                     + json.dumps(SCHEMA_EXAMPLES[schema], indent=2))
+    return "\n".join(lines)
+
+
 def build_prompt(ctx: TaskContext) -> str:
     """Fixed template, no LLM. The same context always gives the same text."""
     rq = ctx.request
@@ -80,13 +116,13 @@ def build_prompt(ctx: TaskContext) -> str:
         out.append(_section("Notes from the operator", "\n".join(f"- {n}" for n in ctx.notes)))
     if ctx.progress is not None and ctx.progress.is_file():
         out.append(_section("Progress so far (you are resuming)", ctx.progress.read_text()))
-    schema = f"Its schema is {ctx.output_schema}." if ctx.output_schema else "It has no fixed schema."
+    schema = output_shape(ctx.output_schema) if ctx.output_schema else "It has no fixed schema."
     # The real folder path, not only $FACTORY_TASK_DIR: a worker with no Bash cannot expand the variable, and would not
     # know where to write (a real run, 2026-11-21).
     folder = ctx.task_dir
     out.append(_section("Output", f"Write exactly one artifact to {folder / ctx.artifact_name} (the folder is "
-                        f"$FACTORY_TASK_DIR). {schema} Write nothing else there except {folder / PROGRESS} and "
-                        f"{folder / LEDGER}."))
+                        f"$FACTORY_TASK_DIR). Write nothing else there except {folder / PROGRESS} and "
+                        f"{folder / LEDGER}.\n{schema}"))
     return "\n".join(out)
 
 
